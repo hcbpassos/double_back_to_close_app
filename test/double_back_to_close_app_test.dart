@@ -156,8 +156,6 @@ void main() {
       // And the app stills opened.
       expect(eventHandler.didPopRouteCount, 0);
     },
-    // This test won't run until #2 is resolved.
-    skip: true,
   );
 
   testWidgets(
