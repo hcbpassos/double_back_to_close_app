@@ -1,3 +1,16 @@
+## Unreleased
+
+The API was designed again. See the [migration guide](https://github.com/hcbpassos/double_back_to_close_app/blob/master/MIGRATION.md).
+
+- **Breaking change.** `DoubleBackToCloseApp` goes around the whole app, in the `builder` of `MaterialApp`, instead of inside a page. Pages, drawers, dialogs and tabs now use a Back before it does ([#20](https://github.com/hcbpassos/double_back_to_close_app/issues/20), [#21](https://github.com/hcbpassos/double_back_to_close_app/issues/21))
+- **Breaking change.** `onFirstBack` replaces `snackBar`: show any message you like ([#12](https://github.com/hcbpassos/double_back_to_close_app/issues/12))
+- **Breaking change.** Needs Flutter 3.24 or later
+- **Breaking change.** The second Back counts for a fixed `timeout`, 2 seconds by default, instead of while the `SnackBar` is visible
+- No longer use the deprecated `WillPopScope`, so it works in apps with Android's predictive back ([#23](https://github.com/hcbpassos/double_back_to_close_app/issues/23))
+- Give people using a screen reader at least 5 seconds for the second Back
+- Add `enabled`, to let a single Back close the app
+- No longer act in Android browsers
+
 ## 2.1.0 - 01/12/2021
 
 - Fix app closing if `SnackBar` got dismissed ([see #2](https://github.com/hcbpassos/double_back_to_close_app/issues/2))
