@@ -188,3 +188,10 @@ example/macos/
 example/linux/
 example/windows/
 example/web/
+
+# What `flutter create` adds to the example besides the platform folders
+example/.gitignore
+example/.metadata
+example/README.md
+example/analysis_options.yaml
+example/test/
