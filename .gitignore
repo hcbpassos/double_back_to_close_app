@@ -176,3 +176,7 @@ fabric.properties
 .ionide
 
 # End of https://www.toptal.com/developers/gitignore/api/intellij,visualstudiocode,flutter
+### This repository ###
+# IDE settings and test coverage: generated on each machine
+.idea/
+coverage/
