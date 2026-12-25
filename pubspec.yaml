@@ -1,11 +1,17 @@
 name: double_back_to_close_app
-description: A Flutter package that allows Android users to press the back-button twice to close the app.
+description: Makes Android's Back button close a Flutter app only when it's pressed twice, with your own message after the first press.
 version: 2.1.0
 homepage: https://github.com/hcbpassos/double_back_to_close_app
 issue_tracker: https://github.com/hcbpassos/double_back_to_close_app/issues
+topics:
+  - android
+  - back-button
+  - navigation
+  - widget
 
 environment:
-  sdk: '>=2.12.0 <4.0.0'
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: '>=3.24.0'
 
 dependencies:
   flutter:
@@ -14,4 +20,7 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+
+  # The tests check that its pages and tabs come first. A wide range, so that the oldest Flutter gets a version too.
+  go_router: '>=14.0.0 <19.0.0'
   lints: ^5.1.1

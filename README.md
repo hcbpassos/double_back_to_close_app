@@ -4,31 +4,68 @@
 [![ci workflow](https://github.com/hcbpassos/double_back_to_close_app/workflows/CI/badge.svg)](https://github.com/hcbpassos/double_back_to_close_app/actions?workflow=CI)
 [![style: effective dart](https://img.shields.io/badge/style-effective_dart-40c4ff.svg)](https://github.com/tenhobi/effective_dart)
 
-A Flutter package that allows Android users to press the back-button twice to close the app.
+Makes Android's Back button close a Flutter app only when it's pressed twice.
 
 ![Demo](media/demo.gif)
 
 ## Usage
 
-Inside a `Scaffold` that wraps all your Widgets, place the `DoubleBackToCloseApp` passing a `SnackBar`:
+Put `DoubleBackToCloseApp` once, around the whole app, in the `builder` of your `MaterialApp`:
 
 ```dart
-class MyApp extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      home: Scaffold(
-        body: DoubleBackToCloseApp(
-          child: Home(),
-          snackBar: const SnackBar(
-            content: Text('Tap back again to leave'),
+import 'package:double_back_to_close_app/double_back_to_close_app.dart';
+// Or package:material_ui/material_ui.dart, if your app uses that package.
+import 'package:flutter/material.dart';
+
+void main() => runApp(
+  MaterialApp(
+    builder: (context, child) => DoubleBackToCloseApp(
+      onFirstBack: (context, timeout) => ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: const Text('Press back again to close'),
+            duration: timeout,
           ),
         ),
-      ),
-    );
-  }
-}
-``` 
+      child: child!,
+    ),
+    home: const Scaffold(body: Center(child: Text('Home'))),
+  ),
+);
+```
+
+It works the same with `MaterialApp.router` (such as `go_router`), `CupertinoApp` and `WidgetsApp`.
+
+Coming from 2.x? See the [migration guide](https://github.com/hcbpassos/double_back_to_close_app/blob/master/MIGRATION.md).
+
+## What it does
+
+- **It only acts on a Back that would close the app.** Going back a page, closing a drawer or a dialog, and your own `PopScope`s come first, with nothing to set up.
+- **The first Back calls `onFirstBack`,** where you show the message: a `SnackBar`, a toast or anything else that isn't a new page or a dialog.
+- **A second Back within `timeout` closes the app.** It's 2 seconds by default, and at least 5 for people using a screen reader.
+- **Touching the app or leaving it in between starts over.**
+- **Only on Android,** and not in a browser. Elsewhere it does nothing.
+
+To let a single Back close the app, for example on a sign-in page, set `enabled` to false.
+
+## Tabs
+
+To make Back go to the first tab before closing the app, use Flutter's `PopScope` in the page with the tabs:
+
+```dart
+PopScope(
+  canPop: tab == 0,
+  onPopInvokedWithResult: (didPop, _) {
+    if (!didPop) setState(() => tab = 0);
+  },
+  child: ...,
+)
+```
+
+## Compatibility
+
+Flutter 3.24 or later. The tests run on Flutter 3.24 and on the latest stable release.
 
 ## Motivation 
 
