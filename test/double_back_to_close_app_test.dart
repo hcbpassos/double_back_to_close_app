@@ -443,25 +443,26 @@ void main() {
   testWidgets('going back a page after the first Back starts over', (t) async {
     watchSystem(t);
     late StatefulNavigationShell shell;
-    Widget page(String text) => Scaffold(body: Text(text));
     final router = GoRouter(
       initialLocation: '/search/b',
       routes: [
         StatefulShellRoute.indexedStack(
-          builder: (_, __, navigationShell) => shell = navigationShell,
+          builder: (_, __, navigationShell) =>
+              Scaffold(body: shell = navigationShell),
           branches: [
             StatefulShellBranch(
               routes: [
-                GoRoute(path: '/home', builder: (_, __) => page('home')),
+                GoRoute(path: '/home', builder: (_, __) => const Text('home')),
               ],
             ),
             StatefulShellBranch(
               routes: [
                 GoRoute(
                   path: '/search',
-                  builder: (_, __) => page('search'),
+                  builder: (_, __) => const Text('search'),
                   routes: [
-                    GoRoute(path: 'b', builder: (_, __) => page('search b')),
+                    GoRoute(
+                        path: 'b', builder: (_, __) => const Text('search b')),
                   ],
                 ),
               ],
