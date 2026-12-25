@@ -180,3 +180,11 @@ fabric.properties
 # IDE settings and test coverage: generated on each machine
 .idea/
 coverage/
+
+# The example's platform folders: made by `flutter create .`
+example/android/
+example/ios/
+example/macos/
+example/linux/
+example/windows/
+example/web/
