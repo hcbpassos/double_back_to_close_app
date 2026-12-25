@@ -20,14 +20,13 @@ jobs:
       run: flutter pub get
     - name: Check formatting
       run: dart format --output=none --set-exit-if-changed .
-    # Deprecations are infos: 2.x is built on WillPopScope, which 3.0 replaces. Drop --no-fatal-infos then.
     - name: Analyze
-      run: flutter analyze --no-fatal-infos
+      run: flutter analyze
     - name: Get the example's dependencies
       run: flutter pub get
       working-directory: example
     - name: Analyze the example
-      run: flutter analyze --no-fatal-infos
+      run: flutter analyze
       working-directory: example
 
   test:
@@ -40,6 +39,25 @@ jobs:
         cache: true
     - name: Get dependencies
       run: flutter pub get
+    - name: Run tests
+      run: flutter test
+
+  minimum-flutter:
+    # The package has to work on the oldest Flutter that pubspec.yaml allows: keep the version here the same as there.
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: subosito/flutter-action@v2
+      with:
+        channel: stable
+        flutter-version: 3.24.0
+        cache: true
+    - name: Leave out what needs a newer Flutter, and the package's users don't get
+      run: |
+        rm -r example analysis_options.yaml
+        flutter pub remove lints
+    - name: Analyze lib/
+      run: flutter analyze lib
     - name: Run tests
       run: flutter test
 

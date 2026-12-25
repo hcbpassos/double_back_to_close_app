@@ -1,102 +1,210 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
-/// Allows the user to close the app by double tapping the back-button.
+/// Makes Android's Back button close the app only when it's pressed twice.
 ///
-/// You must specify a [SnackBar], so it can be shown when the user taps the
-/// back-button.
+/// Put it once, around the whole app, in the `builder` of `MaterialApp`,
+/// `CupertinoApp` or `WidgetsApp`:
 ///
-/// Since the back-button is an Android feature, this Widget is going to be
-/// nothing but the own [child] if the current platform is anything but Android.
+/// ```dart
+/// MaterialApp(
+///   builder: (context, child) => DoubleBackToCloseApp(
+///     onFirstBack: (context, timeout) => ScaffoldMessenger.of(context)
+///       ..hideCurrentSnackBar()
+///       ..showSnackBar(SnackBar(
+///         content: const Text('Press back again to close'),
+///         duration: timeout,
+///       )),
+///     child: child!,
+///   ),
+///   home: const HomePage(),
+/// )
+/// ```
+///
+/// `CupertinoApp` and `WidgetsApp` have no `ScaffoldMessenger`: show another
+/// kind of message there.
+///
+/// It only acts on a Back that nothing else in the app uses, one that would
+/// close the app. Going back a page, closing a drawer or a dialog, and the
+/// app's own [PopScope]s all come first.
+///
+/// The first Back calls [onFirstBack], and a second one within [timeout]
+/// closes the app. Opening or closing a page, or leaving the app, in between
+/// starts over.
+///
+/// It does nothing on other platforms, nor in a browser.
 class DoubleBackToCloseApp extends StatefulWidget {
-  /// The [SnackBar] shown when the user taps the back-button.
-  final SnackBar snackBar;
+  /// Creates a widget that closes the app only when Back is pressed twice.
+  const DoubleBackToCloseApp({
+    super.key,
+    required this.onFirstBack,
+    this.timeout = const Duration(seconds: 2),
+    this.enabled = true,
+    required this.child,
+  });
 
-  /// The widget below this widget in the tree.
+  /// Called on the first Back, to tell the user to press it again.
+  ///
+  /// Show anything that isn't a new page or a dialog, such as a `SnackBar`: the
+  /// second Back would close those instead of the app.
+  ///
+  /// The message should last for `timeout`, which is how long the second Back
+  /// has: [DoubleBackToCloseApp.timeout], or longer with a screen reader.
+  ///
+  /// The `context` is above the app's navigator, so `Navigator.of(context)`
+  /// doesn't work with it.
+  final void Function(BuildContext context, Duration timeout) onFirstBack;
+
+  /// How long after the first Back a second one closes the app.
+  ///
+  /// It's at least 5 seconds when [MediaQueryData.accessibleNavigation] is on,
+  /// since a screen reader has to read the message first.
+  final Duration timeout;
+
+  /// Whether closing the app takes two presses.
+  ///
+  /// When false, a single Back closes it, as if this widget weren't there.
+  final bool enabled;
+
+  /// The app: the `child` that its `builder` receives.
   final Widget child;
 
-  /// Creates a widget that allows the user to close the app by double tapping
-  /// the back-button.
-  const DoubleBackToCloseApp({
-    Key? key,
-    required this.snackBar,
-    required this.child,
-  }) : super(key: key);
-
   @override
-  DoubleBackToCloseAppState createState() => DoubleBackToCloseAppState();
+  State<DoubleBackToCloseApp> createState() => _DoubleBackToCloseAppState();
 }
 
-class DoubleBackToCloseAppState extends State<DoubleBackToCloseApp> {
-  /// Completer that gets completed whenever the current snack-bar is closed.
-  var _closedCompleter = Completer<SnackBarClosedReason>()
-    ..complete(SnackBarClosedReason.remove);
+class _DoubleBackToCloseAppState extends State<DoubleBackToCloseApp>
+    with WidgetsBindingObserver {
+  static const _minAccessibleTimeout = Duration(seconds: 5);
 
-  /// Returns whether the current platform is Android.
-  bool get _isAndroid => Theme.of(context).platform == TargetPlatform.android;
+  /// Runs from the first Back until a second one no longer closes the app.
+  Timer? _timer;
 
-  /// Returns whether the [DoubleBackToCloseApp.snackBar] is currently visible.
-  bool get _isSnackBarVisible => !_closedCompleter.isCompleted;
+  bool get _isActive =>
+      widget.enabled &&
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.android;
 
-  /// Returns whether the next back navigation of this route will be handled
-  /// internally.
+  @override
+  void initState() {
+    super.initState();
+    assert(_debugCheckIsAboveNavigator());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _goLast();
+      if (_isActive) _tellSystem();
+    });
+  }
+
+  @override
+  void didUpdateWidget(DoubleBackToCloseApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The app was built again, maybe with another router.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _goLast());
+    if (widget.enabled != oldWidget.enabled) {
+      _cancelTimer();
+      WidgetsBinding.instance.addPostFrameCallback((_) => _tellSystem());
+    }
+  }
+
+  @override
+  void dispose() {
+    _cancelTimer();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Makes this the last one asked about a Back.
   ///
-  /// Returns true when there's a widget that inserted an entry into the
-  /// local-history of the current route, in order to handle pop. This is done
-  /// by [Drawer], for example, so it can close on pop.
-  bool get _willHandlePopInternally =>
-      ModalRoute.of(context)?.willHandlePopInternally ?? false;
+  /// Observers are asked in the order they were added, and a router adds its
+  /// own while a frame is built.
+  void _goLast() {
+    if (!mounted) return;
+    WidgetsBinding.instance
+      ..removeObserver(this)
+      ..addObserver(this);
+  }
+
+  /// Called when nothing in the app used a Back. Returning false closes the
+  /// app.
+  @override
+  Future<bool> didPopRoute() async {
+    if (!mounted || !_isActive || _timer != null) return false;
+
+    final isAccessible =
+        MediaQuery.maybeAccessibleNavigationOf(context) ?? false;
+    final timeout = isAccessible && widget.timeout < _minAccessibleTimeout
+        ? _minAccessibleTimeout
+        : widget.timeout;
+
+    _timer = Timer(timeout, _cancelTimer);
+    widget.onFirstBack(context, timeout);
+    return true;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The second Back may only send the app to the background, still running.
+    if (state == AppLifecycleState.hidden) _cancelTimer();
+    // Flutter drops what it's told before the app is in front.
+    if (state == AppLifecycleState.resumed && _isActive) _tellSystem();
+  }
+
+  bool _onNavigationNotification(NavigationNotification notification) {
+    // Pages changed, maybe because a router was added.
+    _goLast();
+    if (!_isActive) return false;
+    _cancelTimer();
+    _tellSystem();
+    return true;
+  }
+
+  void _cancelTimer() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  /// Tells Android to ask the app about the next Back, whoever uses it.
+  ///
+  /// Even the second one, which Android could take by itself: something that
+  /// uses a Back may have opened since the first, and not everything announces
+  /// it. A drawer doesn't.
+  void _tellSystem() {
+    if (!mounted) return;
+    const NavigationNotification(canHandlePop: true).dispatch(context);
+  }
+
+  bool _debugCheckIsAboveNavigator() {
+    context.visitAncestorElements((element) {
+      if (element.widget is Navigator) {
+        throw FlutterError.fromParts([
+          ErrorSummary('DoubleBackToCloseApp is inside a page.'),
+          ErrorDescription(
+            'It has to be around the whole app, above its Navigator, to know '
+            'whether anything else uses a Back.',
+          ),
+          ErrorHint(
+            'Move it to the builder of your MaterialApp, CupertinoApp or '
+            'WidgetsApp:\n'
+            '  builder: (context, child) => DoubleBackToCloseApp(\n'
+            '    onFirstBack: ...,\n'
+            '    child: child!,\n'
+            '  ),',
+          ),
+        ]);
+      }
+      // Past the app's own widget is another app, whose pages don't matter.
+      return element.widget is! WidgetsApp;
+    });
+    return true;
+  }
 
   @override
   Widget build(BuildContext context) {
-    assert(() {
-      _ensureThatContextContainsScaffold();
-      return true;
-    }());
-
-    if (_isAndroid) {
-      return WillPopScope(
-        onWillPop: _handleWillPop,
-        child: widget.child,
-      );
-    } else {
-      return widget.child;
-    }
-  }
-
-  /// Handles [WillPopScope.onWillPop].
-  Future<bool> _handleWillPop() async {
-    if (_isSnackBarVisible || _willHandlePopInternally) {
-      return true;
-    } else {
-      final scaffoldMessenger = ScaffoldMessenger.of(context);
-      scaffoldMessenger.hideCurrentSnackBar();
-      _closedCompleter = scaffoldMessenger
-          .showSnackBar(widget.snackBar)
-          .closed
-          .wrapInCompleter();
-      return false;
-    }
-  }
-
-  /// Throws a [FlutterError] if this widget was not wrapped in a [Scaffold].
-  void _ensureThatContextContainsScaffold() {
-    if (Scaffold.maybeOf(context) == null) {
-      throw FlutterError(
-        '`DoubleBackToCloseApp` must be wrapped in a `Scaffold`.',
-      );
-    }
-  }
-}
-
-extension<T> on Future<T> {
-  /// Returns a [Completer] that allows checking for this [Future]'s completion.
-  ///
-  /// See https://stackoverflow.com/a/69731240/6696558.
-  Completer<T> wrapInCompleter() {
-    final completer = Completer<T>();
-    then(completer.complete).catchError(completer.completeError);
-    return completer;
+    return NotificationListener<NavigationNotification>(
+      onNotification: _onNavigationNotification,
+      child: widget.child,
+    );
   }
 }

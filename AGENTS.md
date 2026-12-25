@@ -5,9 +5,8 @@ How to build, check and change **double_back_to_close_app**, a Flutter package o
 What the package does and how it's used is in `README.md`; what changed in each
 version is in `CHANGELOG.md`.
 
-**Version 3.0 is being designed** (`.sprinkler/log/2026-12-25-version-3.md`): the
-whole API is open to change. Until it lands, don't build features or fixes on
-the 2.x code.
+The API of version 3.0, and why it's like that, is in
+`.sprinkler/log/2026-12-25-version-3.md`.
 
 ## Setup and checks
 
@@ -17,13 +16,15 @@ Work on current stable Flutter (CI uses it). From the repository's root:
 flutter pub get                                   # the package's dependencies
 (cd example && flutter pub get)                   # the example app's
 dart format --output=none --set-exit-if-changed . # formatting
-flutter analyze --no-fatal-infos                  # lints, here and in example/
+flutter analyze                                   # lints, here and in example/
 flutter test                                      # all tests
 flutter pub publish --dry-run                     # what pub.dev would get
 ```
 
 All of them must pass after your last change and before every push. CI
-(`.github/workflows/main.yml`) runs the same.
+(`.github/workflows/main.yml`) runs the same, and the tests on Flutter 3.24 too,
+the oldest the package supports. Working on `example/` needs Flutter 3.47 or
+later, for `material_ui`; the package's users don't.
 
 ## Structure
 
@@ -31,7 +32,6 @@ All of them must pass after your last change and before every push. CI
 lib/double_back_to_close_app.dart        the whole package: one widget
 test/double_back_to_close_app_test.dart  its widget tests
 example/                                 a small app using the package by path (`path: ../`)
-example/integration_test/                a test that needs a device; CI doesn't run it
 .sprinkler/log/                          decisions and explorations, with their reasons
 ```
 
@@ -41,6 +41,9 @@ first: `cd example && flutter create --platforms=android .`
 ## Conventions
 
 - Public members have dartdoc comments (`///`); add one to every new one.
+- `lib/` imports only `dart:` core libraries and Flutter's `widgets` and
+  `foundation`, never Material: apps may use it from Flutter or from
+  `package:material_ui`, and the two don't mix.
 - The package prints nothing: no `print` or `debugPrint` in `lib/`.
 - Every behaviour change has a widget test; every bug fix has a test that fails
   before the fix.
