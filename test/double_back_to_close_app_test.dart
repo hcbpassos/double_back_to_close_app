@@ -400,6 +400,93 @@ void main() {
     expect((warned, closed), (0, 0));
     await closesInTwo(t);
   });
+  testWidgets('a router that appears later still goes first', (t) async {
+    watchSystem(t);
+    final ready = ValueNotifier(false);
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, __) => const Scaffold(body: Text('home')),
+          routes: [
+            GoRoute(
+              path: 'a',
+              builder: (_, __) => const Scaffold(body: Text('a')),
+            ),
+          ],
+        ),
+      ],
+    );
+    await t.pumpWidget(
+      MaterialApp.router(
+        routerConfig: router,
+        builder: (context, child) => doubleBack(
+          context,
+          ValueListenableBuilder(
+            valueListenable: ready,
+            builder: (_, isReady, __) => isReady ? child! : const SizedBox(),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    ready.value = true;
+    await t.pumpAndSettle();
+    router.go('/a');
+    await t.pumpAndSettle();
+    await back(t);
+    await t.pumpAndSettle();
+    expect(find.text('home'), findsOneWidget);
+    expect((warned, closed), (0, 0));
+    await closesInTwo(t);
+  });
+  testWidgets('going back a page after the first Back starts over', (t) async {
+    watchSystem(t);
+    late StatefulNavigationShell shell;
+    Widget page(String text) => Scaffold(body: Text(text));
+    final router = GoRouter(
+      initialLocation: '/search/b',
+      routes: [
+        StatefulShellRoute.indexedStack(
+          builder: (_, __, navigationShell) => shell = navigationShell,
+          branches: [
+            StatefulShellBranch(
+              routes: [
+                GoRoute(path: '/home', builder: (_, __) => page('home')),
+              ],
+            ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/search',
+                  builder: (_, __) => page('search'),
+                  routes: [
+                    GoRoute(path: 'b', builder: (_, __) => page('search b')),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+    await t.pumpWidget(
+      MaterialApp.router(routerConfig: router, builder: doubleBack),
+    );
+    await t.pumpAndSettle();
+    shell.goBranch(0);
+    await t.pumpAndSettle();
+    await back(t);
+    expect((warned, closed), (1, 0));
+    shell.goBranch(1);
+    await t.pump();
+    await back(t);
+    expect(find.text('search'), findsOneWidget);
+    expect((warned, closed), (1, 0));
+    await back(t);
+    expect((warned, closed), (2, 0));
+    await settle(t);
+  });
   testWidgets('disabled with a page open, Back still closes the page', (
     t,
   ) async {

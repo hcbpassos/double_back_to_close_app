@@ -44,7 +44,7 @@ Coming from 2.x? See the [migration guide](https://github.com/hcbpassos/double_b
 - **It only acts on a Back that would close the app.** Going back a page, closing a drawer or a dialog, and your own `PopScope`s come first, with nothing to set up.
 - **The first Back calls `onFirstBack`,** where you show the message: a `SnackBar`, a toast or anything else that isn't a new page or a dialog.
 - **A second Back within `timeout` closes the app.** It's 2 seconds by default, and at least 5 for people using a screen reader.
-- **Opening a page or leaving the app in between starts over.**
+- **Opening or closing a page, or leaving the app, in between starts over.**
 - **Only on Android,** and not in a browser. Elsewhere it does nothing.
 
 To let a single Back close the app, for example on a sign-in page, set `enabled` to false.

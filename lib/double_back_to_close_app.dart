@@ -23,12 +23,16 @@ import 'package:flutter/widgets.dart';
 /// )
 /// ```
 ///
+/// `CupertinoApp` and `WidgetsApp` have no `ScaffoldMessenger`: show another
+/// kind of message there.
+///
 /// It only acts on a Back that nothing else in the app uses, one that would
 /// close the app. Going back a page, closing a drawer or a dialog, and the
 /// app's own [PopScope]s all come first.
 ///
 /// The first Back calls [onFirstBack], and a second one within [timeout]
-/// closes the app. Opening a page or leaving the app in between starts over.
+/// closes the app. Opening or closing a page, or leaving the app, in between
+/// starts over.
 ///
 /// It does nothing on other platforms, nor in a browser.
 class DoubleBackToCloseApp extends StatefulWidget {
@@ -126,7 +130,7 @@ class _DoubleBackToCloseAppState extends State<DoubleBackToCloseApp>
   /// app.
   @override
   Future<bool> didPopRoute() async {
-    if (!_isActive || _timer != null) return false;
+    if (!mounted || !_isActive || _timer != null) return false;
 
     final isAccessible =
         MediaQuery.maybeAccessibleNavigationOf(context) ?? false;
@@ -148,8 +152,10 @@ class _DoubleBackToCloseAppState extends State<DoubleBackToCloseApp>
   }
 
   bool _onNavigationNotification(NavigationNotification notification) {
+    // Pages changed, maybe because a router was added.
+    _goLast();
     if (!_isActive) return false;
-    if (notification.canHandlePop) _cancelTimer();
+    _cancelTimer();
     _tellSystem();
     return true;
   }
