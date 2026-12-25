@@ -23,8 +23,9 @@ void main() {
       SystemChannels.platform,
       (c) async {
         if (c.method == 'SystemNavigator.pop') closed++;
-        if (c.method == 'SystemNavigator.setFrameworkHandlesBack')
+        if (c.method == 'SystemNavigator.setFrameworkHandlesBack') {
           handles = c.arguments as bool;
+        }
         return null;
       },
     );
