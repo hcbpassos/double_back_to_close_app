@@ -10,6 +10,8 @@ Makes Android's Back button close a Flutter app only when it's pressed twice.
 
 ## Usage
 
+This is the README of the 3.0 preview. To install it: `flutter pub add double_back_to_close_app:^3.0.0-dev.1`. For 2.1.0, see [its page](https://pub.dev/packages/double_back_to_close_app/versions/2.1.0).
+
 Put `DoubleBackToCloseApp` once, around the whole app, in the `builder` of your `MaterialApp`:
 
 ```dart
