@@ -1,0 +1,26 @@
+# pub reads this file instead of .gitignore, so what .gitignore keeps out is listed here too.
+# For agents and contributors working on the package, not for its users
+AGENTS.md
+# The project's log: pub already leaves out dot folders; listed so it stays out
+.sprinkler/
+pubspec.lock
+*.log
+**/doc/api/
+build/
+coverage/
+media/
+
+# The example's platform folders, tests and build artifacts
+example/android/
+example/ios/
+example/macos/
+example/linux/
+example/windows/
+example/web/
+example/integration_test/
+example/test_driver/
+example/pubspec.lock
+
+# IDE files
+*.iml
+.idea/
