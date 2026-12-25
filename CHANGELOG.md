@@ -6,7 +6,7 @@ The API was designed again. See the [migration guide](https://github.com/hcbpass
 - **Breaking change.** `onFirstBack` replaces `snackBar`: show any message you like ([#12](https://github.com/hcbpassos/double_back_to_close_app/issues/12))
 - **Breaking change.** Needs Flutter 3.24 or later
 - **Breaking change.** The second Back counts for a fixed `timeout`, 2 seconds by default, instead of while the `SnackBar` is visible
-- Use `PopScope` instead of the deprecated `WillPopScope`, so Android's predictive back works ([#23](https://github.com/hcbpassos/double_back_to_close_app/issues/23))
+- No longer use the deprecated `WillPopScope`, so it works in apps with Android's predictive back ([#23](https://github.com/hcbpassos/double_back_to_close_app/issues/23))
 - Give people using a screen reader at least 5 seconds for the second Back
 - Add `enabled`, to let a single Back close the app
 - No longer act in Android browsers

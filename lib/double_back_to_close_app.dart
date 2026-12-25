@@ -28,7 +28,7 @@ import 'package:flutter/widgets.dart';
 /// app's own [PopScope]s all come first.
 ///
 /// The first Back calls [onFirstBack], and a second one within [timeout]
-/// closes the app. Touching the app or leaving it in between starts over.
+/// closes the app. Opening a page or leaving the app in between starts over.
 ///
 /// It does nothing on other platforms, nor in a browser.
 class DoubleBackToCloseApp extends StatefulWidget {
@@ -78,9 +78,6 @@ class _DoubleBackToCloseAppState extends State<DoubleBackToCloseApp>
   /// Runs from the first Back until a second one no longer closes the app.
   Timer? _timer;
 
-  /// Whether something in the app last said that it uses the next Back.
-  var _appUsesBack = false;
-
   bool get _isActive =>
       widget.enabled &&
       !kIsWeb &&
@@ -90,18 +87,17 @@ class _DoubleBackToCloseAppState extends State<DoubleBackToCloseApp>
   void initState() {
     super.initState();
     assert(_debugCheckIsAboveNavigator());
-    // Observers are asked about a Back in the order they were added. A router
-    // adds its own while the first frame is built, and has to come first.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      WidgetsBinding.instance.addObserver(this);
-      _tellSystem();
+      _goLast();
+      if (_isActive) _tellSystem();
     });
   }
 
   @override
   void didUpdateWidget(DoubleBackToCloseApp oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // The app was built again, maybe with another router.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _goLast());
     if (widget.enabled != oldWidget.enabled) {
       _cancelTimer();
       WidgetsBinding.instance.addPostFrameCallback((_) => _tellSystem());
@@ -113,6 +109,17 @@ class _DoubleBackToCloseAppState extends State<DoubleBackToCloseApp>
     _cancelTimer();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  /// Makes this the last one asked about a Back.
+  ///
+  /// Observers are asked in the order they were added, and a router adds its
+  /// own while a frame is built.
+  void _goLast() {
+    if (!mounted) return;
+    WidgetsBinding.instance
+      ..removeObserver(this)
+      ..addObserver(this);
   }
 
   /// Called when nothing in the app used a Back. Returning false closes the
@@ -127,9 +134,7 @@ class _DoubleBackToCloseAppState extends State<DoubleBackToCloseApp>
         ? _minAccessibleTimeout
         : widget.timeout;
 
-    _timer = Timer(timeout, _startOver);
-    _appUsesBack = false;
-    _tellSystem();
+    _timer = Timer(timeout, _cancelTimer);
     widget.onFirstBack(context, timeout);
     return true;
   }
@@ -137,20 +142,16 @@ class _DoubleBackToCloseAppState extends State<DoubleBackToCloseApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // The second Back may only send the app to the background, still running.
-    if (state == AppLifecycleState.hidden) _startOver();
+    if (state == AppLifecycleState.hidden) _cancelTimer();
+    // Flutter drops what it's told before the app is in front.
+    if (state == AppLifecycleState.resumed && _isActive) _tellSystem();
   }
 
   bool _onNavigationNotification(NavigationNotification notification) {
-    _appUsesBack = notification.canHandlePop;
-    if (_appUsesBack) _cancelTimer();
+    if (!_isActive) return false;
+    if (notification.canHandlePop) _cancelTimer();
     _tellSystem();
     return true;
-  }
-
-  void _startOver() {
-    if (_timer == null) return;
-    _cancelTimer();
-    _tellSystem();
   }
 
   void _cancelTimer() {
@@ -158,15 +159,14 @@ class _DoubleBackToCloseAppState extends State<DoubleBackToCloseApp>
     _timer = null;
   }
 
-  /// Tells Android whether the app wants the next Back.
+  /// Tells Android to ask the app about the next Back, whoever uses it.
   ///
-  /// It doesn't after the first one, so that Android itself closes the app,
-  /// with its predictive back animation.
+  /// Even the second one, which Android could take by itself: something that
+  /// uses a Back may have opened since the first, and not everything announces
+  /// it. A drawer doesn't.
   void _tellSystem() {
     if (!mounted) return;
-    NavigationNotification(
-      canHandlePop: _appUsesBack || (_isActive && _timer == null),
-    ).dispatch(context);
+    const NavigationNotification(canHandlePop: true).dispatch(context);
   }
 
   bool _debugCheckIsAboveNavigator() {
@@ -198,13 +198,7 @@ class _DoubleBackToCloseAppState extends State<DoubleBackToCloseApp>
   Widget build(BuildContext context) {
     return NotificationListener<NavigationNotification>(
       onNotification: _onNavigationNotification,
-      // Some things that use a Back don't announce it, such as a drawer that
-      // opens. A touch does. A Back swipe isn't one: Android cancels it.
-      child: Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerUp: (_) => _startOver(),
-        child: widget.child,
-      ),
+      child: widget.child,
     );
   }
 }

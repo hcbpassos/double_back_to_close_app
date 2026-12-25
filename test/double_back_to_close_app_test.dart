@@ -18,7 +18,7 @@ void main() {
     handles = null;
     given = null;
   });
-  void watchSystem(WidgetTester t) {
+  void watchSystem(WidgetTester t, {bool resumed = true}) {
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform,
       (c) async {
@@ -29,7 +29,9 @@ void main() {
         return null;
       },
     );
-    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    if (resumed) {
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
   }
 
   Widget doubleBack(BuildContext _, Widget? child) => DoubleBackToCloseApp(
@@ -60,7 +62,8 @@ void main() {
     final (w, c) = (warned, closed);
     await back(t);
     expect((warned, closed), (w + 1, c));
-    expect(handles, false);
+    // The app is still asked first, in case something opened since.
+    expect(handles, true);
     await back(t);
     expect((warned, closed), (w + 1, c + 1));
     await settle(t);
@@ -144,6 +147,7 @@ void main() {
     expect((warned, closed), (1, 0));
     await t.pumpAndSettle();
     expect(s.currentState!.isDrawerOpen, false);
+    await settle(t);
     await closesInTwo(t);
   });
   testWidgets('tabs with a PopScope of the app: home first, nothing to wire', (
@@ -177,7 +181,6 @@ void main() {
         .pumpWidget(MaterialApp(builder: doubleBack, home: const Scaffold()));
     await t.pump();
     await back(t);
-    expect(handles, false);
     for (final s in [
       AppLifecycleState.inactive,
       AppLifecycleState.hidden,
@@ -187,7 +190,8 @@ void main() {
       t.binding.handleAppLifecycleStateChanged(s);
     }
     await t.pump();
-    expect(handles, true);
+    await closesInTwo(t);
+    expect(warned, 2);
     await settle(t);
   });
   testWidgets('more time with a screen reader', (t) async {
@@ -200,6 +204,9 @@ void main() {
     await t.pump();
     await back(t);
     expect(given, const Duration(seconds: 5));
+    await t.pump(const Duration(seconds: 4));
+    await back(t);
+    expect((warned, closed), (1, 1));
     await settle(t);
   });
   testWidgets('go_router: pages, tabs and a drawer around them', (t) async {
@@ -275,23 +282,154 @@ void main() {
     expect((warned, closed), (1, 1));
     await closesInTwo(t);
   });
-  testWidgets(
-    'a touch starts over; a cancelled one, as in a Back swipe, does not',
-    (t) async {
-      watchSystem(t);
-      await t
-          .pumpWidget(MaterialApp(builder: doubleBack, home: const Scaffold()));
+  testWidgets('a drawer opened without a touch takes the second Back', (
+    t,
+  ) async {
+    watchSystem(t);
+    final s = GlobalKey<ScaffoldState>();
+    await t.pumpWidget(
+      MaterialApp(
+        builder: doubleBack,
+        home: Scaffold(key: s, drawer: const Drawer()),
+      ),
+    );
+    await t.pump();
+    await back(t);
+    s.currentState!.openDrawer();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    await back(t);
+    expect((warned, closed), (1, 0));
+    await t.pumpAndSettle();
+    expect(s.currentState!.isDrawerOpen, false);
+    await settle(t);
+  });
+  testWidgets('a custom timeout', (t) async {
+    watchSystem(t);
+    await t.pumpWidget(
+      MaterialApp(
+        builder: (_, child) => DoubleBackToCloseApp(
+          timeout: const Duration(seconds: 8),
+          onFirstBack: (_, d) {
+            warned++;
+            given = d;
+          },
+          child: child!,
+        ),
+        home: const Scaffold(),
+      ),
+    );
+    await t.pump();
+    await back(t);
+    expect(given, const Duration(seconds: 8));
+    await t.pump(const Duration(seconds: 7));
+    await back(t);
+    expect((warned, closed), (1, 1));
+    await t.pump(const Duration(seconds: 1));
+    await back(t);
+    expect((warned, closed), (2, 1));
+  });
+  testWidgets('started before the app is in front', (t) async {
+    watchSystem(t, resumed: false);
+    await t
+        .pumpWidget(MaterialApp(builder: doubleBack, home: const Scaffold()));
+    await t.pump();
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump();
+    expect(handles, true);
+    await closesInTwo(t);
+  });
+  testWidgets('a Back swipe', (t) async {
+    watchSystem(t);
+    await t
+        .pumpWidget(MaterialApp(builder: doubleBack, home: const Scaffold()));
+    await t.pump();
+    Future<void> send(String method, [Object? arguments]) =>
+        t.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'flutter/backgesture',
+          const StandardMethodCodec()
+              .encodeMethodCall(MethodCall(method, arguments)),
+          (_) {},
+        );
+    Future<void> swipe() async {
+      await send('startBackGesture', <String, Object?>{
+        'touchOffset': <double>[5, 300],
+        'progress': 0.0,
+        'swipeEdge': 0,
+      });
+      await send('commitBackGesture');
       await t.pump();
-      await back(t);
-      final g = await t.startGesture(const Offset(5, 300));
-      await g.cancel();
-      expect(handles, false);
-      await t.tapAt(const Offset(300, 300));
-      expect(handles, true);
-      await closesInTwo(t);
-      expect(warned, 2);
-    },
-  );
+    }
+
+    await swipe();
+    expect((warned, closed), (1, 0));
+    await swipe();
+    expect((warned, closed), (1, 1));
+    await settle(t);
+  });
+  testWidgets('a replaced router still goes first', (t) async {
+    watchSystem(t);
+    GoRouter router() => GoRouter(
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (_, __) => const Scaffold(body: Text('home')),
+              routes: [
+                GoRoute(
+                    path: 'a',
+                    builder: (_, __) => const Scaffold(body: Text('a'))),
+              ],
+            ),
+          ],
+        );
+    await t.pumpWidget(
+      MaterialApp.router(routerConfig: router(), builder: doubleBack),
+    );
+    await t.pumpAndSettle();
+    final second = router();
+    await t.pumpWidget(
+      MaterialApp.router(routerConfig: second, builder: doubleBack),
+    );
+    await t.pumpAndSettle();
+    second.go('/a');
+    await t.pumpAndSettle();
+    expect(find.text('a'), findsOneWidget);
+    await back(t);
+    await t.pumpAndSettle();
+    expect(find.text('home'), findsOneWidget);
+    expect((warned, closed), (0, 0));
+    await closesInTwo(t);
+  });
+  testWidgets('disabled with a page open, Back still closes the page', (
+    t,
+  ) async {
+    watchSystem(t);
+    final n = GlobalKey<NavigatorState>();
+    Widget app(Key key, bool enabled) => MaterialApp(
+          navigatorKey: n,
+          builder: (_, child) => DoubleBackToCloseApp(
+            key: key,
+            enabled: enabled,
+            onFirstBack: (_, __) => warned++,
+            child: child!,
+          ),
+          home: const Text('home'),
+        );
+    const key = ValueKey(1);
+    await t.pumpWidget(app(key, true));
+    n.currentState!.push(
+      MaterialPageRoute<void>(builder: (_) => const Text('second')),
+    );
+    await t.pumpAndSettle();
+    await t.pumpWidget(app(key, false));
+    await t.pumpAndSettle();
+    await back(t);
+    await t.pumpAndSettle();
+    expect(find.text('second'), findsNothing);
+    expect((warned, closed), (0, 0));
+    await back(t);
+    expect((warned, closed), (0, 1));
+  });
   testWidgets('not Android: never in the way', (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     watchSystem(t);
