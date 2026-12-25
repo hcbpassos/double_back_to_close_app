@@ -15,7 +15,7 @@ class Example extends StatelessWidget {
           child: Center(
             child: OutlinedButton(
               child: const Text('Tap to simulate back'),
-              // ignore: invalid_use_of_protected_member
+              // ignore: invalid_use_of_visible_for_testing_member
               onPressed: WidgetsBinding.instance.handlePopRoute,
             ),
           ),

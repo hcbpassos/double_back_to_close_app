@@ -1,6 +1,35 @@
 name: CI
-on: push
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
 jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: subosito/flutter-action@v2
+      with:
+        channel: stable
+        cache: true
+    - name: Get dependencies
+      run: flutter pub get
+    - name: Check formatting
+      run: dart format --output=none --set-exit-if-changed .
+    # Deprecations are infos: 2.x is built on WillPopScope, which 3.0 replaces. Drop --no-fatal-infos then.
+    - name: Analyze
+      run: flutter analyze --no-fatal-infos
+    - name: Get the example's dependencies
+      run: flutter pub get
+      working-directory: example
+    - name: Analyze the example
+      run: flutter analyze --no-fatal-infos
+      working-directory: example
+
   test:
     runs-on: ubuntu-latest
     steps:
@@ -8,11 +37,21 @@ jobs:
     - uses: subosito/flutter-action@v2
       with:
         channel: stable
+        cache: true
     - name: Get dependencies
       run: flutter pub get
-
-    - name: Dart Format Check
-      run: dart format --set-exit-if-changed .
-
     - name: Run tests
       run: flutter test
+
+  publish-check:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: subosito/flutter-action@v2
+      with:
+        channel: stable
+        cache: true
+    - name: Get dependencies
+      run: flutter pub get
+    - name: Dry-run publish
+      run: flutter pub publish --dry-run
