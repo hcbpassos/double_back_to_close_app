@@ -1,6 +1,4 @@
-## 3.0.0-dev.1 - 25/12/2026
-
-A preview of 3.0. Its API is meant to be final, unless trying it shows a problem. Please [tell us](https://github.com/hcbpassos/double_back_to_close_app/issues) what you find.
+## 3.0.0 - 25/12/2026
 
 The API was designed again. See the [migration guide](https://github.com/hcbpassos/double_back_to_close_app/blob/master/MIGRATION.md).
 
@@ -12,6 +10,10 @@ The API was designed again. See the [migration guide](https://github.com/hcbpass
 - Give people using a screen reader at least 5 seconds for the second Back
 - Add `enabled`, to let a single Back close the app
 - No longer act in Android browsers
+
+## 3.0.0-dev.1 - 25/12/2026
+
+- A preview of 3.0.0, with the same changes
 
 ## 2.1.0 - 01/12/2021
 
