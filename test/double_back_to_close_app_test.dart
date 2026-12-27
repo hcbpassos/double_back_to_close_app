@@ -440,6 +440,51 @@ void main() {
     expect((warned, closed), (0, 0));
     await closesInTwo(t);
   });
+  testWidgets('a widget added later that listens for Back goes first', (
+    t,
+  ) async {
+    watchSystem(t);
+    final shown = ValueNotifier(false);
+    var used = 0;
+    await t.pumpWidget(
+      MaterialApp(
+        builder: doubleBack,
+        home: ValueListenableBuilder(
+          valueListenable: shown,
+          builder: (_, isShown, __) =>
+              isShown ? _BackListener(onBack: () => used++) : const Scaffold(),
+        ),
+      ),
+    );
+    await t.pump();
+    await t.pump();
+    shown.value = true;
+    await t.pump();
+    await back(t);
+    await back(t);
+    expect((used, warned, closed), (2, 0, 0));
+    shown.value = false;
+    await t.pump();
+    await closesInTwo(t);
+    // Also between the two presses.
+    await back(t);
+    shown.value = true;
+    await t.pump();
+    await back(t);
+    expect((used, warned, closed), (3, 2, 1));
+    await settle(t);
+  });
+  testWidgets('it asks for no frames, and stops when removed', (t) async {
+    watchSystem(t);
+    await t
+        .pumpWidget(MaterialApp(builder: doubleBack, home: const Scaffold()));
+    await t.pumpAndSettle();
+    expect(t.binding.hasScheduledFrame, false);
+    await t.pumpWidget(const SizedBox());
+    await t.pump();
+    await t.binding.handlePopRoute();
+    expect((warned, closed), (0, 1));
+  });
   testWidgets('going back a page after the first Back starts over', (t) async {
     watchSystem(t);
     late StatefulNavigationShell shell;
@@ -653,4 +698,38 @@ void main() {
     );
     expect(find.text('inner'), findsOneWidget);
   });
+}
+
+/// Uses every Back, without a [PopScope].
+class _BackListener extends StatefulWidget {
+  const _BackListener({required this.onBack});
+
+  final VoidCallback onBack;
+
+  @override
+  State<_BackListener> createState() => _BackListenerState();
+}
+
+class _BackListenerState extends State<_BackListener>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Future<bool> didPopRoute() async {
+    widget.onBack();
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) => const Scaffold();
 }
