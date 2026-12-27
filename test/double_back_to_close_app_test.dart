@@ -488,6 +488,81 @@ void main() {
     expect((warned, closed), (2, 0));
     await settle(t);
   });
+  group('after the first Back, a Navigator with pages', () {
+    late StateSetter rebuild;
+    late List<String> pages;
+    late bool canPop;
+    // Its list of pages is new at every build, so it always announces it.
+    Future<void> pumpApp(WidgetTester t, {VoidCallback? onFirstBack}) async {
+      watchSystem(t);
+      pages = ['home'];
+      canPop = true;
+      await t.pumpWidget(
+        MaterialApp(
+          builder: (_, child) => DoubleBackToCloseApp(
+            onFirstBack: (_, __) {
+              warned++;
+              onFirstBack?.call();
+            },
+            child: child!,
+          ),
+          home: StatefulBuilder(
+            builder: (_, setState) {
+              rebuild = setState;
+              return Navigator(
+                pages: [
+                  for (final page in pages)
+                    MaterialPage<void>(
+                      key: ValueKey(page),
+                      child: PopScope<Object?>(
+                        canPop: canPop,
+                        child: Text(page),
+                      ),
+                    ),
+                ],
+                onDidRemovePage: (_) {},
+              );
+            },
+          ),
+        ),
+      );
+      await t.pump();
+    }
+
+    testWidgets('rebuilt with the same pages, still closes', (t) async {
+      await pumpApp(t, onFirstBack: () => rebuild(() {}));
+      await closesInTwo(t);
+      await closesInTwo(t);
+    });
+    testWidgets('with another page in place, starts over', (t) async {
+      await pumpApp(t);
+      await back(t);
+      rebuild(() => pages = ['other']);
+      await t.pump();
+      await closesInTwo(t);
+      expect(warned, 2);
+    });
+    testWidgets('with a page opened and closed, starts over', (t) async {
+      await pumpApp(t);
+      await back(t);
+      rebuild(() => pages = ['home', 'second']);
+      await t.pump();
+      rebuild(() => pages = ['home']);
+      await t.pump();
+      await closesInTwo(t);
+      expect(warned, 2);
+    });
+    testWidgets('with a PopScope that changed, starts over', (t) async {
+      await pumpApp(t);
+      await back(t);
+      rebuild(() => canPop = false);
+      await t.pump();
+      rebuild(() => canPop = true);
+      await t.pump();
+      await closesInTwo(t);
+      expect(warned, 2);
+    });
+  });
   testWidgets('disabled with a page open, Back still closes the page', (
     t,
   ) async {

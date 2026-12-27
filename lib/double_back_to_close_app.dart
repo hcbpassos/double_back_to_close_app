@@ -75,12 +75,18 @@ class DoubleBackToCloseApp extends StatefulWidget {
   State<DoubleBackToCloseApp> createState() => _DoubleBackToCloseAppState();
 }
 
+/// A page, and what it does with a Back, which its [PopScope]s can change.
+typedef _OpenPage = (Route<Object?> route, RoutePopDisposition onBack);
+
 class _DoubleBackToCloseAppState extends State<DoubleBackToCloseApp>
     with WidgetsBindingObserver {
   static const _minAccessibleTimeout = Duration(seconds: 5);
 
   /// Runs from the first Back until a second one no longer closes the app.
   Timer? _timer;
+
+  /// What was open at the first Back.
+  List<_OpenPage>? _pagesAtFirstBack;
 
   bool get _isActive =>
       widget.enabled &&
@@ -139,6 +145,7 @@ class _DoubleBackToCloseAppState extends State<DoubleBackToCloseApp>
         : widget.timeout;
 
     _timer = Timer(timeout, _cancelTimer);
+    _pagesAtFirstBack = _findOpenPages();
     widget.onFirstBack(context, timeout);
     return true;
   }
@@ -152,10 +159,14 @@ class _DoubleBackToCloseAppState extends State<DoubleBackToCloseApp>
   }
 
   bool _onNavigationNotification(NavigationNotification notification) {
-    // Pages changed, maybe because a router was added.
+    // Pages may have changed, maybe because a router was added.
     _goLast();
     if (!_isActive) return false;
-    _cancelTimer();
+    // A navigator also announces a new list of the same pages, as when it's
+    // rebuilt to show the message.
+    if (_timer != null && !listEquals(_findOpenPages(), _pagesAtFirstBack)) {
+      _cancelTimer();
+    }
     _tellSystem();
     return true;
   }
@@ -163,6 +174,25 @@ class _DoubleBackToCloseAppState extends State<DoubleBackToCloseApp>
   void _cancelTimer() {
     _timer?.cancel();
     _timer = null;
+    _pagesAtFirstBack = null;
+  }
+
+  /// The page in front in each navigator of the app, tabs' ones included.
+  List<_OpenPage> _findOpenPages() {
+    final pages = <_OpenPage>[];
+    void visit(Element element) {
+      if (element is StatefulElement && element.state is NavigatorState) {
+        // The only way to see a navigator's routes: true means nothing pops.
+        (element.state as NavigatorState).popUntil((route) {
+          pages.add((route, route.popDisposition));
+          return true;
+        });
+      }
+      element.visitChildren(visit);
+    }
+
+    (context as Element).visitChildren(visit);
+    return pages;
   }
 
   /// Tells Android to ask the app about the next Back, whoever uses it.

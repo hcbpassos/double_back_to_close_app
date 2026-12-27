@@ -1,3 +1,7 @@
+## Unreleased
+
+- Fix Back never closing the app when a `Navigator` with `pages` is rebuilt after the first Back, such as to show the message ([#32](https://github.com/hcbpassos/double_back_to_close_app/issues/32))
+
 ## 3.0.0 - 25/12/2026
 
 The API was designed again. See the [migration guide](https://github.com/hcbpassos/double_back_to_close_app/blob/master/MIGRATION.md).
