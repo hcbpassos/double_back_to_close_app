@@ -480,10 +480,11 @@ void main() {
         .pumpWidget(MaterialApp(builder: doubleBack, home: const Scaffold()));
     await t.pumpAndSettle();
     expect(t.binding.hasScheduledFrame, false);
+    final state = t.state(find.byType(DoubleBackToCloseApp));
     await t.pumpWidget(const SizedBox());
     await t.pump();
-    await t.binding.handlePopRoute();
-    expect((warned, closed), (0, 1));
+    // It returns whether it was still there.
+    expect(t.binding.removeObserver(state as WidgetsBindingObserver), false);
   });
   testWidgets('going back a page after the first Back starts over', (t) async {
     watchSystem(t);
