@@ -97,8 +97,8 @@ class _DoubleBackToCloseAppState extends State<DoubleBackToCloseApp>
   void initState() {
     super.initState();
     assert(_debugCheckIsAboveNavigator());
+    _goLastAfterEveryFrame();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _goLast();
       if (_isActive) _tellSystem();
     });
   }
@@ -106,8 +106,6 @@ class _DoubleBackToCloseAppState extends State<DoubleBackToCloseApp>
   @override
   void didUpdateWidget(DoubleBackToCloseApp oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // The app was built again, maybe with another router.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _goLast());
     if (widget.enabled != oldWidget.enabled) {
       _cancelTimer();
       WidgetsBinding.instance.addPostFrameCallback((_) => _tellSystem());
@@ -121,15 +119,21 @@ class _DoubleBackToCloseAppState extends State<DoubleBackToCloseApp>
     super.dispose();
   }
 
-  /// Makes this the last one asked about a Back.
+  /// Keeps this the last one asked about a Back, until it's disposed.
   ///
-  /// Observers are asked in the order they were added, and a router adds its
-  /// own while a frame is built.
-  void _goLast() {
-    if (!mounted) return;
-    WidgetsBinding.instance
-      ..removeObserver(this)
-      ..addObserver(this);
+  /// Observers are asked in the order they were added, and any frame can build
+  /// a widget, such as a router, that adds its own. This only waits for frames:
+  /// it doesn't ask for them.
+  void _goLastAfterEveryFrame() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_isActive) {
+        WidgetsBinding.instance
+          ..removeObserver(this)
+          ..addObserver(this);
+      }
+      _goLastAfterEveryFrame();
+    });
   }
 
   /// Called when nothing in the app used a Back. Returning false closes the
@@ -159,8 +163,6 @@ class _DoubleBackToCloseAppState extends State<DoubleBackToCloseApp>
   }
 
   bool _onNavigationNotification(NavigationNotification notification) {
-    // Pages may have changed, maybe because a router was added.
-    _goLast();
     if (!_isActive) return false;
     // A navigator also announces a new list of the same pages, as when it's
     // rebuilt to show the message.
