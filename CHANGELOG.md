@@ -1,4 +1,4 @@
-## Unreleased
+## 3.0.2 - 29/12/2026
 
 - Fix the first Back showing the message when a widget added later, without a page change, listens for Back itself with `didPopRoute`: it now gets the Back first ([#34](https://github.com/hcbpassos/double_back_to_close_app/issues/34))
 
